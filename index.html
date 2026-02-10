@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>AICC URL Test Video (SFW)</title>
+  <style>
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, sans-serif; margin: 24px; line-height: 1.4; }
+    .wrap { max-width: 900px; margin: 0 auto; }
+    .card { border: 1px solid #ddd; border-radius: 12px; padding: 16px; }
+    code { background: #f6f8fa; padding: 2px 6px; border-radius: 6px; }
+    .muted { color: #666; }
+    .ok { color: #0a7; font-weight: 600; }
+    .warn { color: #b60; font-weight: 600; }
+    video { width: 100%; max-height: 60vh; border-radius: 12px; background: #000; }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; }
+    .pill { display:inline-block; border:1px solid #ddd; padding:6px 10px; border-radius: 999px; font-size: 14px; }
+    button { border: 1px solid #ddd; background: #fff; padding: 10px 14px; border-radius: 10px; cursor: pointer; }
+    button:hover { background: #f6f8fa; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <h1>AICC URL Test Video (SFW)</h1>
+    <p class="muted">This page is designed to be launched by an LMS using AICC HACP.
+      It looks for <code>aicc_sid</code> and <code>aicc_url</code> URL parameters, then posts completion via <code>PutParam</code> and <code>ExitAU</code>.
+    </p>
+
+    <div class="card">
+      <div class="row">
+        <span class="pill">aicc_sid: <code id="sid">—</code></span>
+        <span class="pill">aicc_url: <code id="url">—</code></span>
+        <span class="pill">status: <span id="status" class="warn">waiting</span></span>
+      </div>
+
+      <p class="muted" style="margin-top:12px">
+        Tip: if you're opening this directly (not from an LMS), append query params like:
+        <code>?aicc_sid=TEST&amp;aicc_url=https%3A%2F%2Fexample.com%2Faicc</code>
+      </p>
+
+      <video id="vid" controls playsinline>
+        <source src="aicc_url_test.mp4" type="video/mp4" />
+        Your browser does not support HTML5 video.
+      </video>
+
+      <div class="row" style="margin-top:12px">
+        <button id="markComplete">Mark complete now</button>
+        <button id="reset">Reset (page reload)</button>
+      </div>
+
+      <p id="log" class="muted" style="margin-top:12px"></p>
+    </div>
+
+    <!-- Hidden iframe target for form posts (avoids CORS restrictions on XHR/fetch) -->
+    <iframe name="aicc_iframe" style="display:none"></iframe>
+
+    <form id="aiccForm" method="POST" target="aicc_iframe" style="display:none">
+      <input name="aicc_sid" id="aicc_sid" />
+      <input name="aicc_command" id="aicc_command" />
+      <textarea name="aicc_data" id="aicc_data"></textarea>
+    </form>
+  </div>
+
+<script>
+(function () {
+  const qp = new URLSearchParams(location.search);
+  const aicc_sid = qp.get("aicc_sid") || "";
+  const aicc_url = qp.get("aicc_url") || "";
+
+  const sidEl = document.getElementById("sid");
+  const urlEl = document.getElementById("url");
+  const statusEl = document.getElementById("status");
+  const logEl = document.getElementById("log");
+  const form = document.getElementById("aiccForm");
+  const inSid = document.getElementById("aicc_sid");
+  const inCmd = document.getElementById("aicc_command");
+  const inData = document.getElementById("aicc_data");
+
+  sidEl.textContent = aicc_sid || "—";
+  urlEl.textContent = aicc_url || "—";
+
+  function log(msg) { logEl.textContent = msg; }
+
+  function postAICC(command, aiccData) {
+    if (!aicc_sid || !aicc_url) {
+      log("Missing aicc_sid/aicc_url. Launch from the LMS to test tracking.");
+      return false;
+    }
+    form.action = aicc_url;
+    inSid.value = aicc_sid;
+    inCmd.value = command;
+    inData.value = aiccData || "";
+    form.submit();
+    return true;
+  }
+
+  function completionPayload() {
+    // AICC_Data uses an INI-like structure; keep [CORE] first line (no leading blank line).
+    // Minimal completion for an unscored AU: lesson_status=completed
+    return "[CORE]\n" +
+           "Lesson_Status=completed\n" +
+           "Score=0\n" +
+           "Time=00:00:10\n";
+  }
+
+  function markComplete() {
+    statusEl.textContent = "sending…";
+    statusEl.className = "warn";
+    log("Posting PutParam (completed), then ExitAU…");
+    const ok = postAICC("PutParam", completionPayload());
+    if (!ok) return;
+
+    // Give the LMS a moment, then close the AICC session.
+    setTimeout(() => {
+      postAICC("ExitAU", "");
+      statusEl.textContent = "sent";
+      statusEl.className = "ok";
+      log("Sent PutParam + ExitAU. Return to the LMS and refresh the attempt status if needed.");
+    }, 800);
+  }
+
+  document.getElementById("markComplete").addEventListener("click", markComplete);
+  document.getElementById("reset").addEventListener("click", () => location.reload());
+
+  // Auto-mark complete when the video ends
+  const vid = document.getElementById("vid");
+  vid.addEventListener("ended", markComplete);
+
+  // Optional: attempt a GetParam at startup (we don't read the response due to cross-origin)
+  if (aicc_sid && aicc_url) {
+    postAICC("GetParam", "");
+    log("Sent GetParam (response not read client-side). Watch the video to trigger completion.");
+    statusEl.textContent = "launched";
+    statusEl.className = "ok";
+  } else {
+    log("Waiting for LMS launch parameters…");
+  }
+})();
+</script>
+</body>
+</html>

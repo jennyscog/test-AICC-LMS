@@ -1,0 +1,10 @@
+[Course]
+Course_ID=AICC_URL_TEST
+Course_Title=AICC URL Test Video (SFW)
+Version=1.0
+Course_Creator=AI Collab x OpenAI
+
+[Course_Behavior]
+Max_Time_Allowed=00:15:00
+Time_Limit_Action=exit,message
+Mastery_Score=0
